@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Three.js 高性能粒子可视化</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            overflow: hidden;
+            background: #000;
+            font-family: 'Segoe UI', sans-serif;
+        }
+
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: fixed;
+            top: 0;
+            left: 0;
+        }
+
+        /* 加载动画 - 避免白屏 */
+        #loading {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #0a0a0f;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            transition: opacity 0.5s ease;
+        }
+
+        #loading.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .loader {
+            width: 60px;
+            height: 60px;
+            border: 3px solid rgba(100, 200, 255, 0.2);
+            border-top-color: #64c8ff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        .loader-text {
+            color: #64c8ff;
+            margin-top: 20px;
+            font-size: 14px;
+            letter-spacing: 2px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* 控制面板 - 右上角实时参数调节 */
+        #control-panel {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(10, 10, 20, 0.85);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(100, 200, 255, 0.2);
+            border-radius: 12px;
+            padding: 20px;
+            width: 280px;
+            z-index: 100;
+            color: #fff;
+        }
+
+        .panel-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: #64c8ff;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid rgba(100, 200, 255, 0.2);
+        }
+
+        .control-group {
+            margin-bottom: 16px;
+        }
+
+        .control-label {
+            display: block;
+            font-size: 12px;
+            color: #aaa;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .control-slider {
+            width: 100%;
+            height: 6px;
+            -webkit-appearance: none;
+            background: rgba(100, 200, 255, 0.2);
+            border-radius: 3px;
+            outline: none;
+        }
+
+        .control-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            background: #64c8ff;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .control-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        .control-value {
+            float: right;
+            color: #64c8ff;
+            font-weight: 600;
+        }
+
+        .color-themes {
+            display: flex;
+            gap: 10px;
+        }
+
+        .theme-btn {
+            flex: 1;
+            padding: 8px;
+            border: 1px solid rgba(100, 200, 255, 0.3);
+            background: transparent;
+            color: #aaa;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 12px;
+            transition: all 0.2s;
+        }
+
+        .theme-btn.active {
+            background: #64c8ff;
+            border-color: #64c8ff;
+            color: #000;
+        }
+
+        .theme-btn:hover {
+            border-color: #64c8ff;
+        }
+
+        /* 粒子信息悬浮框 */
+        #particle-info {
+            position: fixed;
+            background: rgba(10, 10, 20, 0.9);
+            border: 1px solid rgba(100, 200, 255, 0.3);
+            border-radius: 8px;
+            padding: 12px 16px;
+            color: #fff;
+            font-size: 13px;
+            pointer-events: none;
+            z-index: 200;
+            display: none;
+            max-width: 200px;
+        }
+
+        .info-label {
+            color: #64c8ff;
+            font-weight: 600;
+        }
+
+        /* 性能统计 */
+        #stats {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            color: #64c8ff;
+            font-size: 12px;
+            font-family: monospace;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body>
+    <div id="loading">
+        <div class="loader"></div>
+        <div class="loader-text">INITIALIZING 3D SCENE</div>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <div id="control-panel">
+        <div class="panel-title">粒子控制面板</div>
+        
+        <div class="control-group">
+            <span class="control-label">粒子数量</span>
+            <span class="control-value" id="count-value">5000</span>
+            <input type="range" class="control-slider" id="particle-count" min="1000" max="20000" value="5000" step="500">
+        </div>
+
+        <div class="control-group">
+            <span class="control-label">运动速度</span>
+            <span class="control-value" id="speed-value">1.0</span>
+            <input type="range" class="control-slider" id="particle-speed" min="0.1" max="3" value="1" step="0.1">
+        </div>
+
+        <div class="control-group">
+            <span class="control-label">粒子大小</span>
+            <span class="control-value" id="size-value">2.0</span>
+            <input type="range" class="control-slider" id="particle-size" min="0.5" max="5" value="2" step="0.1">
+        </div>
+
+        <div class="control-group">
+            <span class="control-label">颜色主题</span>
+            <div class="color-themes">
+                <button class="theme-btn active" data-theme="galaxy">星系</button>
+                <button class="theme-btn" data-theme="fire">烈焰</button>
+                <button class="theme-btn" data-theme="cyber">赛博</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="particle-info"></div>
+
+    <div id="stats"></div>
+
+    <!-- 使用 CDN 完整路径，确保 file:// 协议可访问 -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <!-- 模块化导入，Chrome/Edge/Safari 原生支持 file:// 下的 ES Module 相对路径 -->
+    <script type="module" src="./js/main.js"></script>
+</body>
+</html>
