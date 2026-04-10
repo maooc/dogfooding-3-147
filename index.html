@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Three.js 3D 粒子可视化</title>
+    <style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    overflow: hidden;
+    background: #000;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+#container {
+    width: 100vw;
+    height: 100vh;
+}
+
+#loader {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 100%);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+    transition: opacity 0.5s ease-out;
+}
+
+#loader.hidden {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.spinner {
+    width: 60px;
+    height: 60px;
+    border: 3px solid rgba(255, 255, 255, 0.1);
+    border-top-color: #4fc3f7;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+#loader p {
+    color: #fff;
+    margin-top: 20px;
+    font-size: 14px;
+    letter-spacing: 2px;
+}
+
+#control-panel {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    background: rgba(15, 15, 25, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    padding: 20px;
+    min-width: 220px;
+    backdrop-filter: blur(10px);
+    z-index: 100;
+}
+
+#control-panel h3 {
+    color: #fff;
+    font-size: 16px;
+    margin-bottom: 16px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.control-group {
+    margin-bottom: 16px;
+}
+
+.control-group label {
+    display: block;
+    color: #aaa;
+    font-size: 12px;
+    margin-bottom: 8px;
+}
+
+.control-group input[type="range"] {
+    width: 100%;
+    height: 4px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 2px;
+    outline: none;
+    -webkit-appearance: none;
+    cursor: pointer;
+}
+
+.control-group input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    background: #4fc3f7;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: transform 0.2s;
+}
+
+.control-group input[type="range"]::-webkit-slider-thumb:hover {
+    transform: scale(1.2);
+}
+
+.control-group select {
+    width: 100%;
+    padding: 8px 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 6px;
+    color: #fff;
+    font-size: 13px;
+    cursor: pointer;
+    outline: none;
+}
+
+.control-group select:focus {
+    border-color: #4fc3f7;
+}
+
+#particle-info {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    transition: opacity 0.3s;
+}
+
+#particle-info.hidden {
+    opacity: 0;
+    pointer-events: none;
+}
+
+#particle-info h4 {
+    color: #4fc3f7;
+    font-size: 13px;
+    margin-bottom: 8px;
+}
+
+#particle-info p {
+    color: #888;
+    font-size: 11px;
+    margin-bottom: 4px;
+}
+
+#particle-info span {
+    color: #fff;
+}
+
+#fps-value {
+    color: #4fc3f7 !important;
+    font-weight: bold;
+}
+    </style>
+</head>
+<body>
+    <div id="loader">
+        <div class="spinner"></div>
+        <p>加载中...</p>
+    </div>
+
+    <div id="container"></div>
+
+    <div id="control-panel">
+        <h3>控制面板</h3>
+        <div class="control-group">
+            <label for="particle-count">粒子数量: <span id="particle-count-value">3000</span></label>
+            <input type="range" id="particle-count" min="1000" max="10000" value="3000" step="500">
+        </div>
+        <div class="control-group">
+            <label for="speed">运动速度: <span id="speed-value">1.0</span></label>
+            <input type="range" id="speed" min="0.1" max="3" value="1" step="0.1">
+        </div>
+        <div class="control-group">
+            <label for="theme">颜色主题:</label>
+            <select id="theme">
+                <option value="galaxy">星系</option>
+                <option value="dataflow">数据流</option>
+                <option value="magnetic">磁场</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label for="fps">FPS: <span id="fps-value">--</span></label>
+        </div>
+        <div id="particle-info" class="hidden">
+            <h4>粒子信息</h4>
+            <p>位置: <span id="info-position">--</span></p>
+            <p>生命周期: <span id="info-lifetime">--</span></p>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="js/particleSystem.js"></script>
+    <script src="js/interaction.js"></script>
+    <script src="js/main.js"></script>
+</body>
+</html>
